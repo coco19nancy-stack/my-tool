@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>用品成本查詢工具</title>
+<style>
+  /* ========================================
+     設計說明：整體用「卡片式」風格，
+     手機/桌面都能用（響應式，用 max-width 限制寬度）
+     ======================================== */
+  :root {
+    --primary: #2563eb;
+    --primary-dark: #1d4ed8;
+    --bg: #f4f6fb;
+    --card-bg: #ffffff;
+    --text: #1f2937;
+    --text-muted: #6b7280;
+    --border: #e5e7eb;
+    --success: #16a34a;
+    --warn: #d97706;
+    --danger: #dc2626;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    font-family: "Noto Sans TC", "Microsoft JhengHei", -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 24px 16px 60px;
+  }
+
+  .wrap {
+    max-width: 640px;
+    margin: 0 auto;
+  }
+
+  h1 {
+    font-size: 1.4rem;
+    margin: 0 0 4px;
+  }
+
+  .subtitle {
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    margin-bottom: 20px;
+  }
+
+  /* 搜尋列 */
+  .search-box {
+    position: relative;
+    margin-bottom: 8px;
+  }
+
+  #searchInput {
+    width: 100%;
+    padding: 14px 44px 14px 16px;
+    font-size: 1rem;
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    outline: none;
+    transition: border-color 0.15s;
+    background: var(--card-bg);
+  }
+
+  #searchInput:focus {
+    border-color: var(--primary);
+  }
+
+  #clearBtn {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    border: none;
+    background: none;
+    font-size: 1.2rem;
+    color: var(--text-muted);
+    cursor: pointer;
+    display: none;
+    padding: 4px 8px;
+  }
+
+  /* 狀態列：顯示目前比對到幾筆，方便使用者/測試者確認工具「有在動」 */
+  #statusLine {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin-bottom: 14px;
+    min-height: 1em;
+  }
+
+  /* 結果卡片 */
+  #results {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .item-card {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .item-info {
+    min-width: 0; /* 讓 flex 子項目文字可以正常換行/截斷 */
+  }
+
+  .item-name {
+    font-weight: 600;
+    font-size: 1rem;
+    word-break: break-word;
+  }
+
+  .item-meta {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin-top: 3px;
+  }
+
+  .item-price {
+    flex-shrink: 0;
+    text-align: right;
+    font-weight: 700;
+    font-size: 1.1rem;
+    color: var(--primary-dark);
+    white-space: nowrap;
+  }
+
+  .item-price.no-price {
+    color: var(--warn);
+    font-size: 0.85rem;
+    font-weight: 500;
+  }
+
+  .badge {
+    display: inline-block;
+    font-size: 0.7rem;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: #eef2ff;
+    color: var(--primary-dark);
+    margin-left: 6px;
+  }
+
+  /* 空狀態 / 錯誤狀態 */
+  .empty-state {
+    text-align: center;
+    color: var(--text-muted);
+    padding: 40px 16px;
+    background: var(--card-bg);
+    border: 1px dashed var(--border);
+    border-radius: 12px;
+    font-size: 0.9rem;
+    line-height: 1.6;
+  }
+
+  .empty-state .icon {
+    font-size: 2rem;
+    display: block;
+    margin-bottom: 8px;
+  }
+
+  /* 提示：常見查詢範例（幫助使用者/測試者快速上手） */
+  .suggestions {
+    margin-top: 16px;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+  }
+
+  .suggestions .tag {
+    display: inline-block;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    padding: 3px 10px;
+    border-radius: 999px;
+    margin: 4px 6px 0 0;
+    cursor: pointer;
+  }
+
+  .suggestions .tag:hover {
+    border-color: var(--primary);
+    color: var(--primary-dark);
+  }
+
+  footer {
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    margin-top: 40px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>🔍 用品成本查詢工具</h1>
+  <p class="subtitle">輸入用品名稱（可只打部分關鍵字），立即查詢採購價格</p>
+
+  <div class="search-box">
+    <input
+      type="text"
+      id="searchInput"
+      placeholder="例如：波浪架、迴紋針、抹茶湯匙…"
+      autocomplete="off"
+    >
+    <button id="clearBtn" title="清除">✕</button>
+  </div>
+
+  <div id="statusLine"></div>
+
+  <div id="results"></div>
+
+  <div class="suggestions" id="suggestionArea">
+    <div>💡 沒有想法？試試看：</div>
+    <span class="tag" data-q="波浪架">波浪架</span>
+    <span class="tag" data-q="迴紋針">迴紋針</span>
+    <span class="tag" data-q="制服">制服</span>
+    <span class="tag" data-q="整理箱">整理箱</span>
+    <span class="tag" data-q="抹茶湯匙">抹茶湯匙</span>
+  </div>
+
+  <footer>資料來源：新開店採購表（共 <span id="itemCount">0</span> 筆品項）</footer>
+</div>
+
+<script>
+/* ============================================================
+   [1] 資料層
+   ------------------------------------------------------------
+   設計選擇：把 Excel 資料在「產生這個 HTML 檔案時」就轉換好，
+   直接寫死（embed）成一個 JavaScript 陣列常數，而不是讓網頁
+   在執行時去打 API 或讀取外部 Excel 檔。
+
+   每一筆資料的欄位說明：
+   - name      : 用品名稱（字串，必有值）
+   - vendor    : 採買廠商（字串，可能是 null）
+   - region    : 區域，例如「外場」「內場」（字串，可能是 null）
+   - price     : 清理過的「數字」價格（number，若無法判斷則是 null）
+   - price_raw : Excel 原始文字（字串，可能是 null）
+                 因為原始欄位裡有像 "450(外)" 這種文字混數字的
+                 格式，我們保留原文字，避免自動清理造成誤判時，
+                 使用者完全看不到原始資訊。
+   ============================================================ */
+const ITEMS = [{"name":"整理箱K400(白)","vendor":"聯府","region":"外場","price":190,"price_raw":"190"},{"name":"收納籃DT-38","vendor":"聯府","region":"外場","price":null,"price_raw":null},{"name":"波浪架","vendor":"奇美","region":"外場","price":3980,"price_raw":"3980"},{"name":"鋁梯","vendor":"立新五金","region":"外場","price":1628,"price_raw":"1628"},{"name":"兒童椅","vendor":"總公司","region":"外場","price":null,"price_raw":null},{"name":"延長線","vendor":"蝦皮","region":"外場","price":580,"price_raw":"580"},{"name":"外場制服","vendor":"創意家","region":"外場","price":450,"price_raw":"450(外)"},{"name":"內場制服","vendor":"創意家","region":"外場","price":580,"price_raw":"580(內)"},{"name":"圍裙","vendor":"創意家","region":"外場","price":185,"price_raw":"185"},{"name":"內場帽子","vendor":"總公司","region":"外場","price":165,"price_raw":"165"},{"name":"廚師帽","vendor":"淘寶","region":"外場","price":109,"price_raw":"109"},{"name":"酒精噴頭","vendor":"小北百貨","region":"外場","price":60,"price_raw":"60"},{"name":"酒精管子","vendor":"大山","region":"外場","price":null,"price_raw":null},{"name":"碎紙機","vendor":"總公司","region":"外場","price":null,"price_raw":null},{"name":"工具箱","vendor":"立金","region":"外場","price":null,"price_raw":null},{"name":"集線盒","vendor":"蝦皮","region":"外場","price":null,"price_raw":null},{"name":"小米吸塵器","vendor":"小米","region":"外場","price":995,"price_raw":"995"},{"name":"醫藥箱","vendor":"蝦皮","region":"外場","price":93,"price_raw":"93"},{"name":"Call機","vendor":"蓄利","region":"外場","price":1900,"price_raw":"1900(2入)"},{"name":"Call機線","vendor":"蓄利","region":"外場","price":190,"price_raw":"190"},{"name":"護貝機","vendor":"總公司","region":"外場","price":null,"price_raw":null},{"name":"A4護貝膠膜","vendor":"久大","region":"外場","price":229,"price_raw":"229"},{"name":"3M除膠","vendor":"久大","region":"外場","price":219,"price_raw":"219"},{"name":"貼紙標籤除膠劑","vendor":"久大","region":"外場","price":36,"price_raw":"36"},{"name":"除塵式","vendor":"小北百貨","region":"外場","price":69,"price_raw":"69"},{"name":"科技海綿","vendor":"小北百貨","region":"外場","price":null,"price_raw":null},{"name":"吹風機","vendor":"蝦皮","region":"外場","price":518,"price_raw":"518"},{"name":"標籤機","vendor":"蝦皮","region":"外場","price":2180,"price_raw":"2180"},{"name":"標籤帶","vendor":"蝦皮","region":"外場","price":108,"price_raw":"108"},{"name":"10號夾鏈袋","vendor":"久大","region":"外場","price":80,"price_raw":"80"},{"name":"A4 L型透明文件夾","vendor":"久大","region":"外場","price":239,"price_raw":"239"},{"name":"板夾","vendor":"久大","region":"外場","price":36,"price_raw":"36"},{"name":"膠帶(大,小)","vendor":"久大","region":"外場","price":12,"price_raw":"12\n49"},{"name":"風箱膠帶手把","vendor":"久大","region":"外場","price":30,"price_raw":"30"},{"name":"雙面膠","vendor":"久大","region":"外場","price":31,"price_raw":"31"},{"name":"萬黏雙面膠帶","vendor":"久大","region":"外場","price":49,"price_raw":"49"},{"name":"A4紙","vendor":"峻誼","region":"外場","price":null,"price_raw":null},{"name":"切紙機","vendor":"久大","region":"外場","price":1088,"price_raw":"1088"},{"name":"帳單夾","vendor":"花都","region":"外場","price":108,"price_raw":"108"},{"name":"零錢盤","vendor":"花都","region":"外場","price":88,"price_raw":"88"},{"name":"鐵尺","vendor":"久大","region":"外場","price":82,"price_raw":"82"},{"name":"零錢盒","vendor":"久大","region":"外場","price":129,"price_raw":"129"},{"name":"利百代印台(藍色)","vendor":"久大","region":"外場","price":80,"price_raw":"80"},{"name":"讀卡機","vendor":"蝦皮","region":"外場","price":288,"price_raw":"288"},{"name":"電池","vendor":"久大","region":"外場","price":185,"price_raw":"185"},{"name":"迴紋針","vendor":"久大","region":"外場","price":53,"price_raw":"53"},{"name":"橡皮筋","vendor":"久大","region":"外場","price":21,"price_raw":"21"},{"name":"釘書機","vendor":"久大","region":"外場","price":40,"price_raw":"40"},{"name":"10號釘書針(SDI手牌)","vendor":"久大","region":"外場","price":25,"price_raw":"25"},{"name":"便利貼","vendor":"久大","region":"外場","price":29,"price_raw":"29"},{"name":"剪刀(SD手牌)","vendor":"久大","region":"外場","price":53,"price_raw":"53"},{"name":"美工刀(SD手牌)","vendor":"久大","region":"外場","price":24,"price_raw":"24"},{"name":"自動筆","vendor":"久大","region":"外場","price":11,"price_raw":"11"},{"name":"自動筆芯","vendor":"久大","region":"外場","price":38,"price_raw":"38"},{"name":"Pentel 橡皮擦透明桿","vendor":"久大","region":"外場","price":16,"price_raw":"16"},{"name":"雄獅奇異筆(黑)","vendor":"久大","region":"外場","price":11,"price_raw":"11"},{"name":"膠帶檯","vendor":"久大","region":"外場","price":140,"price_raw":"140"},{"name":"作廢章","vendor":"久大","region":"外場","price":47,"price_raw":"47"},{"name":"連續翻轉印章(幹部章)","vendor":"漢口鎖行","region":"外場","price":100,"price_raw":"100"},{"name":"原子筆","vendor":"蝦皮","region":"外場","price":325,"price_raw":"325"},{"name":"感熱紙","vendor":"峻誼","region":"外場","price":1953,"price_raw":"1953"},{"name":"電子發票","vendor":"峻誼","region":"外場","price":1239,"price_raw":"1239"},{"name":"刷卡機紙捲","vendor":"台新銀行","region":"外場","price":null,"price_raw":"不收費"},{"name":"象印(SH-HC19)1900ml","vendor":"蝦皮","region":"外場","price":1588,"price_raw":"1588"},{"name":"衛生紙架","vendor":"淘寶","region":"外場","price":90,"price_raw":"90"},{"name":"打賞箱","vendor":"淘寶","region":"外場","price":90,"price_raw":"90"},{"name":"濕紙巾盤","vendor":"蝦皮","region":"外場","price":110,"price_raw":"110"},{"name":"點火槍","vendor":"蝦皮","region":"外場","price":99,"price_raw":"99"},{"name":"餐具盒","vendor":"蝦皮","region":"外場","price":248,"price_raw":"248"},{"name":"排餐擺設動物","vendor":"蝦皮","region":"外場","price":140,"price_raw":"牛140"},{"name":"排餐擺設動物","vendor":"蝦皮","region":"外場","price":99,"price_raw":"鴨99"},{"name":"排餐擺設動物","vendor":"蝦皮","region":"外場","price":99,"price_raw":"豬99"},{"name":"排餐擺設動物","vendor":"蝦皮","region":"外場","price":99,"price_raw":"雞99"},{"name":"排餐擺設動物","vendor":"蝦皮","region":"外場","price":79,"price_raw":"羊79"},{"name":"排餐擺設動物","vendor":"蝦皮","region":"外場","price":111,"price_raw":"魚111"},{"name":"排餐擺設動物","vendor":"蝦皮","region":"外場","price":143,"price_raw":"鱈場蟹143"},{"name":"放大鏡","vendor":"蝦皮","region":"外場","price":568,"price_raw":"568"},{"name":"放工作臺酒精盒","vendor":"蝦皮","region":"外場","price":69,"price_raw":"69"},{"name":"A5夾板(藍色)","vendor":"花都","region":"外場","price":47,"price_raw":"47"},{"name":"推車","vendor":"花都","region":"外場","price":3624,"price_raw":"3624"},{"name":"衣架5入","vendor":"蝦皮","region":"外場","price":60,"price_raw":"60"},{"name":"廁所垃圾桶","vendor":"特力屋","region":"外場","price":1390,"price_raw":"1390"},{"name":"廁所夾子","vendor":"小北百貨","region":"外場","price":35,"price_raw":"35"},{"name":"馬桶刷","vendor":"蝦皮","region":"外場","price":78,"price_raw":"78"},{"name":"男女廁標示牌","vendor":"蝦皮","region":"外場","price":145,"price_raw":"145"},{"name":"熊寶貝","vendor":"小北百貨","region":"外場","price":56,"price_raw":"56"},{"name":"防塵套","vendor":"知藝","region":"外場","price":280,"price_raw":"280"},{"name":"垃圾桶10L(白)","vendor":"特力屋","region":"外場","price":269,"price_raw":"269"},{"name":"伸縮桿120cm","vendor":"蝦皮","region":"外場","price":50,"price_raw":"50"},{"name":"伸縮桿240cm","vendor":"蝦皮","region":"外場","price":299,"price_raw":"299"},{"name":"香檳杯","vendor":"花都","region":"外場","price":135,"price_raw":"135"},{"name":"紅酒杯","vendor":"花都","region":"外場","price":100,"price_raw":"100"},{"name":"公杯","vendor":"花都","region":"外場","price":45,"price_raw":"45"},{"name":"可樂杯","vendor":"花都","region":"外場","price":45,"price_raw":"45"},{"name":"口布","vendor":"花都","region":"外場","price":50,"price_raw":"50"},{"name":"白方巾","vendor":"花都","region":"外場","price":null,"price_raw":null},{"name":"酒精噴瓶","vendor":"小北百貨","region":"外場","price":99,"price_raw":"99"},{"name":"20公升冷熱\n開水機","vendor":"中美","region":"外場","price":16200,"price_raw":"16200"},{"name":"兒童碗,湯匙","vendor":"蝦皮","region":"外場","price":49,"price_raw":"49"},{"name":"兒童杯子","vendor":"蝦皮","region":"外場","price":233,"price_raw":"233"},{"name":"棉手套","vendor":"小北百貨","region":"外場","price":50,"price_raw":"50"},{"name":"紅酒開瓶器","vendor":"蝦皮","region":"外場","price":249,"price_raw":"249"},{"name":"止滴片","vendor":"花都","region":"外場","price":89,"price_raw":"89"},{"name":"冰沙杯","vendor":"花都","region":"外場","price":33,"price_raw":"33"},{"name":"切檸檬","vendor":"蝦皮","region":"外場","price":334,"price_raw":"334"},{"name":"麥茶杯","vendor":"花都","region":"外場","price":42,"price_raw":"42"},{"name":"抹茶杯","vendor":"花都","region":"外場","price":62,"price_raw":"62"},{"name":"杯墊","vendor":"蝦皮","region":"外場","price":12,"price_raw":"12"},{"name":"蠟燭","vendor":"總公司","region":"外場","price":3,"price_raw":"3"},{"name":"四格刀叉收納盆","vendor":"淘寶","region":"外場","price":130,"price_raw":"130"},{"name":"24小時正倒數計時器","vendor":"小北百貨","region":"外場","price":89,"price_raw":"89"},{"name":"兒童餐具矽膠湯匙","vendor":"蝦皮","region":"外場","price":29,"price_raw":"29"},{"name":"兒童餐具叉子","vendor":"蝦皮","region":"外場","price":45,"price_raw":"45"},{"name":"小米時鐘","vendor":"小米門市","region":"外場","price":249,"price_raw":"249"},{"name":"清酒杯","vendor":"花都","region":"外場","price":35,"price_raw":"35"},{"name":"梅酒杯","vendor":"花都","region":"外場","price":60,"price_raw":"60"},{"name":"威士忌杯","vendor":"花都","region":"外場","price":60,"price_raw":"60"},{"name":"醒酒器","vendor":"花都","region":"外場","price":940,"price_raw":"940"},{"name":"ST夾子","vendor":"花都","region":"外場","price":20,"price_raw":"20"},{"name":"不鏽鋼量杯","vendor":"花都","region":"外場","price":287,"price_raw":"287"},{"name":"麥茶密封罐","vendor":"蝦皮","region":"外場","price":255,"price_raw":"255"},{"name":"抹茶罐","vendor":"蝦皮","region":"外場","price":73,"price_raw":"73"},{"name":"抹茶刷","vendor":"花都","region":"外場","price":179,"price_raw":"179"},{"name":"六陽剪刀","vendor":"花都","region":"外場","price":250,"price_raw":"250"},{"name":"彎形奶油抹刀","vendor":"花都","region":"外場","price":120,"price_raw":"120"},{"name":"ST調酒棒(大)","vendor":"花都","region":"外場","price":45,"price_raw":"45"},{"name":"砧板(白色)","vendor":"花都","region":"外場","price":null,"price_raw":null},{"name":"木盤(長方圓角弧邊)","vendor":"花都","region":"外場","price":210,"price_raw":"210"},{"name":"不鏽鋼油鍋","vendor":"小北百貨","region":"外場","price":50,"price_raw":"50"},{"name":"料理秤","vendor":"花都","region":"外場","price":1999,"price_raw":"1999"},{"name":"止滑墊","vendor":"花都","region":"外場","price":400,"price_raw":"400"},{"name":"鋁冰鏟","vendor":"花都","region":"外場","price":80,"price_raw":"80"},{"name":"2000量杯","vendor":"花都","region":"外場","price":100,"price_raw":"100"},{"name":"5000量杯(有蓋子)","vendor":"花都","region":"外場","price":150,"price_raw":"150"},{"name":"清潔用-200量杯","vendor":"小北百貨","region":"外場","price":80,"price_raw":"80"},{"name":"茶色抹布","vendor":"花都","region":"外場","price":240,"price_raw":"240"},{"name":"鐵板用厚毛巾","vendor":"花都","region":"外場","price":450,"price_raw":"450"},{"name":"訂製純棉白口布","vendor":"花都","region":"外場","price":190,"price_raw":"190"},{"name":"藍抹布","vendor":"花都","region":"外場","price":30,"price_raw":"30"},{"name":"粉紅色抹布","vendor":"花都","region":"外場","price":30,"price_raw":"30"},{"name":"珊瑚絨雙色抹布","vendor":"小北百貨","region":"外場","price":35,"price_raw":"35"},{"name":"不銹鋼8夾曬襪夾","vendor":"蝦皮","region":"外場","price":20,"price_raw":"20"},{"name":"刮刀(大)","vendor":"總公司","region":"外場","price":0,"price_raw":"0"},{"name":"刮刀(小)","vendor":"總公司","region":"外場","price":0,"price_raw":"0"},{"name":"牙刷","vendor":"家樂福","region":"外場","price":10,"price_raw":"10"},{"name":"小冰桶","vendor":"花都","region":"外場","price":430,"price_raw":"430"},{"name":"大冰桶","vendor":"花都","region":"外場","price":530,"price_raw":"530"},{"name":"黑色透明衛生紙盒","vendor":"總公司","region":"外場","price":0,"price_raw":"0"},{"name":"吧檯垃圾桶","vendor":"蝦皮","region":"外場","price":580,"price_raw":"580"},{"name":"抹茶湯匙(貓系列)","vendor":"蝦皮","region":"外場","price":29,"price_raw":"29"},{"name":"抹茶湯匙(櫻花系列)","vendor":"淘寶","region":"外場","price":27,"price_raw":"27"},{"name":"抹茶湯匙(櫻花系列)","vendor":"淘寶","region":"外場","price":36,"price_raw":"36"},{"name":"5吋波邊高腳碟","vendor":"花都","region":"外場","price":113,"price_raw":"113"},{"name":"小邊三節帶刀架\n亞光HX-A02-116","vendor":"花都","region":"外場","price":80,"price_raw":"80"},{"name":"S.T全方筷-亞光\nHX-A67","vendor":"花都","region":"外場","price":20,"price_raw":"20"},{"name":"叉子","vendor":"花都","region":"外場","price":53,"price_raw":"53"},{"name":"湯匙","vendor":"花都","region":"外場","price":53,"price_raw":"53"},{"name":"刀子","vendor":"花都","region":"外場","price":53,"price_raw":"53"},{"name":"布丁湯匙","vendor":"花都","region":"外場","price":null,"price_raw":null},{"name":"香檳壺","vendor":"花都","region":"外場","price":350,"price_raw":"350"},{"name":"門擋","vendor":"小北百貨","region":"外場","price":50,"price_raw":"50"},{"name":"黑甕","vendor":"花都","region":"外場","price":104,"price_raw":"104"},{"name":"銅帽","vendor":"花都","region":"外場","price":2800,"price_raw":"2800"},{"name":"筷子盒","vendor":"花都","region":"外場","price":149,"price_raw":"149"},{"name":"水溝刷子","vendor":"小北百貨","region":"外場","price":60,"price_raw":"60"},{"name":"海綿拖把","vendor":"小北百貨","region":"外場","price":399,"price_raw":"399"},{"name":"複寫紙(雙面藍色)","vendor":"蝦皮","region":"外場","price":null,"price_raw":null},{"name":"地墊","vendor":"宜得利","region":"外場","price":299,"price_raw":"299"},{"name":"隱形膠帶台","vendor":"久大","region":"外場","price":48,"price_raw":"48"},{"name":"洗衣機","vendor":"總公司","region":"外場","price":0,"price_raw":"0"},{"name":"檸檬盒","vendor":"小北百貨","region":"外場","price":99,"price_raw":"99"},{"name":"洗手乳瓶子","vendor":"總公司","region":"外場","price":0,"price_raw":"0"},{"name":"沙拉脫瓶子","vendor":"總公司","region":"外場","price":0,"price_raw":"0"},{"name":"插座防塵塞","vendor":"總公司","region":"外場","price":0,"price_raw":"0"},{"name":"攪拌棒","vendor":"花都","region":"外場","price":43,"price_raw":"43"},{"name":"鐵吸管","vendor":"花都","region":"外場","price":39,"price_raw":"39"},{"name":"洗手乳盒","vendor":"小北百貨","region":"外場","price":null,"price_raw":null},{"name":"刨刀","vendor":"花都","region":"外場","price":599,"price_raw":"599"},{"name":"50人飯鍋","vendor":"花都","region":"外場","price":5600,"price_raw":"5600"},{"name":"S.T折彎擺盤鑷子","vendor":"花都","region":"外場","price":390,"price_raw":"390"},{"name":"KINDAIRO\nS.T三層鋼單手小圓鍋","vendor":"花都","region":"外場","price":800,"price_raw":"800"},{"name":"S.T4mm厚底片手鍋","vendor":"花都","region":"外場","price":750,"price_raw":"750"},{"name":"貝殼湯匙","vendor":"花都","region":"外場","price":60,"price_raw":"60"},{"name":"名片架","vendor":"蝦皮","region":"外場","price":199,"price_raw":"199"},{"name":"燕尾夾","vendor":"久大","region":"外場","price":77,"price_raw":"77"},{"name":"迴紋針","vendor":"久大","region":"外場","price":20,"price_raw":"20"},{"name":"SD圓角器","vendor":"久大","region":"外場","price":96,"price_raw":"96"},{"name":"口紅膠","vendor":"久大","region":"外場","price":25,"price_raw":"25"},{"name":"CASIO 計算機","vendor":"蝦皮","region":"外場","price":700,"price_raw":"700"},{"name":"椅腳套","vendor":"蝦皮","region":"外場","price":3,"price_raw":"3"},{"name":"橡皮筋(大)","vendor":"開喜","region":"外場","price":60,"price_raw":"60"},{"name":"放橡皮筋盒子","vendor":"小北百貨","region":"外場","price":null,"price_raw":null},{"name":"260湯碗\n260蓋","vendor":"開喜","region":"外場","price":1.35,"price_raw":"1.35"},{"name":"牛皮紙袋","vendor":"開喜","region":"外場","price":4,"price_raw":"4"},{"name":"一體小便當盒","vendor":"開喜","region":"外場","price":1.5,"price_raw":"1.5"},{"name":"醬料杯","vendor":"開喜","region":"外場","price":null,"price_raw":null},{"name":"飲料杯","vendor":"開喜","region":"外場","price":null,"price_raw":null},{"name":"挖蟹匙","vendor":"花都","region":"外場","price":null,"price_raw":null},{"name":"冰塊夾","vendor":"蝦皮","region":"外場","price":10,"price_raw":"10"},{"name":"海綿刷","vendor":"開喜","region":"外場","price":10,"price_raw":"10"},{"name":"水果刀","vendor":"小北百貨","region":"外場","price":100,"price_raw":"100"},{"name":"香鬆罐","vendor":"總公司","region":"外場","price":0,"price_raw":"0"},{"name":"兒童剪刀","vendor":"蝦皮","region":"外場","price":155,"price_raw":"155"},{"name":"分享盤","vendor":"淘寶","region":"外場","price":40,"price_raw":"40"},{"name":"無針訂書機","vendor":"蝦皮","region":"外場","price":420,"price_raw":"420"},{"name":"4盒1充電線","vendor":"蝦皮","region":"外場","price":250,"price_raw":"250"},{"name":"充電器","vendor":"蝦皮","region":"外場","price":890,"price_raw":"890"},{"name":"排餐旗子收納盒","vendor":"無印良品","region":"外場","price":32,"price_raw":"32"},{"name":"吸管刷子","vendor":"小北百貨","region":"外場","price":40,"price_raw":"40"},{"name":"南亞保鮮膜","vendor":"開喜","region":"外場","price":null,"price_raw":null},{"name":"手繪燉盅二件套","vendor":"花都","region":"外場","price":84,"price_raw":"84"},{"name":"不鏽鋼沖孔筷子籃","vendor":"花都","region":"外場","price":78,"price_raw":"78"},{"name":"1/1烤盤高度2.5cm","vendor":"花都","region":"外場","price":159,"price_raw":"159"},{"name":"1/1烤盤洞洞盤6.5cm","vendor":"花都","region":"外場","price":218,"price_raw":"218"},{"name":"1/1烤盤高度6.5cm","vendor":"花都","region":"外場","price":196,"price_raw":"196"},{"name":"1/1烤盤高度10cm","vendor":"花都","region":"外場","price":250,"price_raw":"250"},{"name":"木飯桶-古美(大)","vendor":"花都","region":"外場","price":950,"price_raw":"950"},{"name":"訂製木盤","vendor":"花都","region":"外場","price":520,"price_raw":"520"},{"name":"KEYWAY-LF-05 2.6L","vendor":"花都","region":"外場","price":null,"price_raw":null},{"name":"S.T方盤大","vendor":"花都","region":"外場","price":120,"price_raw":"120"},{"name":"S.T深方盤大","vendor":"花都","region":"外場","price":140,"price_raw":"140"},{"name":"冷水壺3800","vendor":"花都","region":"外場","price":240,"price_raw":"240"},{"name":"冷水壺2000","vendor":"花都","region":"外場","price":155,"price_raw":"155"},{"name":"量杯300cc","vendor":"花都","region":"外場","price":23,"price_raw":"23"},{"name":"量杯500cc","vendor":"花都","region":"外場","price":30,"price_raw":"30"},{"name":"調味瓶特大700ml","vendor":"花都","region":"外場","price":30,"price_raw":"30"},{"name":"調味瓶中250ml","vendor":"花都","region":"外場","price":20,"price_raw":"20"},{"name":"繁花-蒸蛋盅","vendor":"花都","region":"外場","price":215,"price_raw":"215"},{"name":"正方骨碟(黑金線)-蒸蛋盤","vendor":"花都","region":"外場","price":84,"price_raw":"84"},{"name":"干貝碗","vendor":"花都","region":"外場","price":165,"price_raw":"165"},{"name":"海鮮船擺設草","vendor":"花都","region":"外場","price":null,"price_raw":null},{"name":"海鮮船擺設圓竹墊","vendor":"花都","region":"外場","price":null,"price_raw":null},{"name":"海鮮船","vendor":"花都","region":"外場","price":395,"price_raw":"395"},{"name":"海鮮船擺設竹柵","vendor":"花都","region":"外場","price":null,"price_raw":null},{"name":"海鮮船擺設竹柵","vendor":"花都","region":"外場","price":null,"price_raw":null},{"name":"海鮮船擺設竹柵","vendor":"花都","region":"外場","price":null,"price_raw":null},{"name":"海鮮船擺設天然珊瑚石","vendor":"水族箱廠商","region":"外場","price":null,"price_raw":null},{"name":"天廚-微波爐","vendor":"總公司","region":"外場","price":null,"price_raw":null},{"name":"20公升沙拉油桶","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"電子秤-30KG","vendor":"花都","region":null,"price":3200,"price_raw":"3200"},{"name":"不鏽鋼雙耳漏勺","vendor":"花都","region":null,"price":130,"price_raw":"130"},{"name":"不鏽鋼漏勺","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"S.T打蛋器","vendor":"花都","region":null,"price":120,"price_raw":"120"},{"name":"磨刀棒","vendor":"花都","region":null,"price":620,"price_raw":"620"},{"name":"料理杓","vendor":"花都","region":null,"price":160,"price_raw":"160"},{"name":"硅膠軟刮刀","vendor":"花都","region":null,"price":220,"price_raw":"220"},{"name":"油壺木盤","vendor":"花都","region":null,"price":630,"price_raw":"630"},{"name":"三格酒架","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"食品溫度計","vendor":"小北百貨","region":null,"price":null,"price_raw":null},{"name":"刺身筷子","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"夾子","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"黑柄鐵板刀叉組","vendor":"花都","region":null,"price":1550,"price_raw":"1550"},{"name":"器具擺放架","vendor":"千石","region":null,"price":null,"price_raw":null},{"name":"切松露盤","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"切松露刀","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"S.T調理盆","vendor":"花都","region":null,"price":150,"price_raw":"150"},{"name":"貝殼","vendor":"漁鴻","region":null,"price":null,"price_raw":null},{"name":"蝶魚碗","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"菇菇包碗","vendor":"花都","region":null,"price":75,"price_raw":"75"},{"name":"龍蝦盤","vendor":"花都","region":null,"price":290,"price_raw":"290"},{"name":"鮑魚.可頌盤","vendor":"花都","region":null,"price":126,"price_raw":"126"},{"name":"排餐.鱈場蟹盤","vendor":"花都","region":null,"price":164,"price_raw":"164"},{"name":"龍蝦湯碗","vendor":"花都","region":null,"price":117,"price_raw":"117"},{"name":"炒飯碗","vendor":"花都","region":null,"price":52,"price_raw":"52"},{"name":"乾淨餐具-平籃藍色+洞洞籃","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"放包包套-平籃黑色","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"髒的餐具-平籃黑色","vendor":"花都","region":null,"price":null,"price_raw":""},{"name":"微量電子秤","vendor":"小北百貨","region":null,"price":189,"price_raw":"189"},{"name":"桌墊","vendor":"富順","region":null,"price":70,"price_raw":"70"},{"name":"果汁機","vendor":null,"region":null,"price":null,"price_raw":null},{"name":"傘架","vendor":"花都","region":null,"price":3234,"price_raw":"3234"},{"name":"水桶(紅色,藍色)","vendor":"小北百貨","region":null,"price":null,"price_raw":null},{"name":"蛤蜊碗","vendor":"花都","region":null,"price":130,"price_raw":"130"},{"name":"蛤蜊盤","vendor":"花都","region":null,"price":35,"price_raw":"35"},{"name":"銀杏叉","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"牡蠣盤","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"買單小車","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"鐵板鏟子","vendor":"花都","region":null,"price":250,"price_raw":"250"},{"name":"S.T面盆尺3(洗米盆)","vendor":"花都","region":null,"price":300,"price_raw":"300"},{"name":"S.T圓漏盆 尺3\n(合36cm打蛋盆)","vendor":"花都","region":null,"price":260,"price_raw":"260"},{"name":"托盤","vendor":"花都","region":null,"price":480,"price_raw":"480"},{"name":"雙層隔熱碗(雅仕碗)員工碗","vendor":"花都","region":null,"price":95,"price_raw":"95"},{"name":"蒸籠","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"方型調理桶(角桶) 7L\n20*20cm有刻度,附提把","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"方型調理桶(角桶) 12L \n24*24cm有刻度,附提把","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"S.T刻度附蓋厚湯桶","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"麵包刀","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"六協主廚刀紅色","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"六協主廚刀藍色","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"六協主廚刀綠色","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"六協主廚刀白色","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"八格酒架","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"平底鍋-排餐","vendor":"花都","region":null,"price":null,"price_raw":null},{"name":"造型蛋糕","vendor":"淘寶","region":null,"price":null,"price_raw":null},{"name":"玩具","vendor":"淘寶","region":null,"price":null,"price_raw":null}];
+
+// 品項總數，顯示在頁尾，方便使用者/測試者確認資料有正確載入
+document.getElementById('itemCount').textContent = ITEMS.length;
+
+
+/* ============================================================
+   [2] 工具函式：文字正規化
+   ------------------------------------------------------------
+   目的：讓使用者查詢時不用「打得一字不差」也能找到東西。
+   做法：
+     1. 轉小寫（處理英數字大小寫，例如 "K400" vs "k400"）
+     2. 移除所有空白（處理使用者不小心多打空格的情況）
+   注意：中文沒有大小寫問題，這裡主要是為了處理型號中的英數字。
+   ============================================================ */
+function normalize(str) {
+  if (str === null || str === undefined) return '';
+  return String(str).toLowerCase().replace(/\s+/g, '');
+}
+
+
+/* ============================================================
+   [3] 核心搜尋邏輯
+   ------------------------------------------------------------
+   設計選擇：使用「部分字串比對」（substring match），
+   也就是查詢字串只要是品項名稱的「子字串」就算命中，
+   而不是要求「完全相等」。
+
+   例如查詢「波浪架」可以比對到「波浪架」本身；
+   查詢「湯匙」可以比對到「抹茶湯匙(櫻花系列)」。
+
+   回傳結果會依照「比對品質」排序：
+     1. 完全相同（優先度最高）
+     2. 名稱開頭符合查詢字串
+     3. 其他只是「內含」查詢字串的
+   這樣「精確結果」永遠會排在最上面。
+   ============================================================ */
+function searchItems(query) {
+  const q = normalize(query);
+  if (q === '') return [];
+
+  const matched = ITEMS.filter(item => normalize(item.name).includes(q));
+
+  matched.sort((a, b) => {
+    const rank = (item) => {
+      const n = normalize(item.name);
+      if (n === q) return 0;        // 完全相符
+      if (n.startsWith(q)) return 1; // 開頭符合
+      return 2;                      // 其他部分符合
+    };
+    return rank(a) - rank(b);
+  });
+
+  return matched;
+}
+
+
+/* ============================================================
+   [4] 畫面渲染
+   ============================================================ */
+const resultsEl = document.getElementById('results');
+const statusEl = document.getElementById('statusLine');
+const suggestionArea = document.getElementById('suggestionArea');
+
+// 把單一品項物件轉成一張「結果卡片」的 HTML 字串
+function renderItemCard(item) {
+  // 邊界條件：價格可能不存在（Excel 該欄位是空的，或無法解析出數字）
+  let priceHtml;
+  if (item.price !== null && item.price !== undefined) {
+    priceHtml = `<div class="item-price">$${item.price.toLocaleString('zh-Hant')}</div>`;
+  } else if (item.price_raw) {
+    // 有原始文字但無法解析成數字（例如格式特殊），顯示原始文字並標註「未確認」
+    priceHtml = `<div class="item-price no-price">⚠️ ${escapeHtml(item.price_raw)}（格式待確認）</div>`;
+  } else {
+    priceHtml = `<div class="item-price no-price">尚無價格資料</div>`;
+  }
+
+  const vendorText = item.vendor ? `廠商：${escapeHtml(item.vendor)}` : '廠商：未填寫';
+  const regionBadge = item.region ? `<span class="badge">${escapeHtml(item.region)}</span>` : '';
+
+  return `
+    <div class="item-card">
+      <div class="item-info">
+        <div class="item-name">${escapeHtml(item.name)}${regionBadge}</div>
+        <div class="item-meta">${vendorText}</div>
+      </div>
+      ${priceHtml}
+    </div>
+  `;
+}
+
+// 簡單的 HTML escape，避免品項名稱/廠商中若含有特殊字元時破版
+// （這份資料是我們自己準備的，風險低，但養成好習慣、方便除錯與擴充）
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+// 空狀態畫面：分成「尚未查詢」與「查無資料」兩種情境，文字不同
+function renderEmptyState(kind, query) {
+  if (kind === 'idle') {
+    resultsEl.innerHTML = '';
+    statusEl.textContent = '';
+    return;
+  }
+  if (kind === 'no-match') {
+    resultsEl.innerHTML = `
+      <div class="empty-state">
+        <span class="icon">🤷</span>
+        找不到「${escapeHtml(query)}」相關的用品<br>
+        請確認名稱是否正確，或試試更短的關鍵字
+      </div>
+    `;
+    statusEl.textContent = `查無符合「${query}」的品項`;
+  }
+}
+
+/* ============================================================
+   [5] 主流程：使用者輸入 → 搜尋 → 顯示
+   ============================================================ */
+function handleSearch() {
+  const rawQuery = searchInput.value;
+  const query = rawQuery.trim();
+
+  // 邊界條件 1：輸入框是空的 → 回到初始畫面，不顯示任何結果或錯誤
+  clearBtn.style.display = rawQuery.length > 0 ? 'block' : 'none';
+  suggestionArea.style.display = rawQuery.length > 0 ? 'none' : 'block';
+
+  if (query === '') {
+    renderEmptyState('idle');
+    return;
+  }
+
+  const matches = searchItems(query);
+
+  // 邊界條件 2：完全查無資料
+  if (matches.length === 0) {
+    renderEmptyState('no-match', query);
+    return;
+  }
+
+  // 邊界條件 3：查到「多筆」同名或相似品項（例如資料中「迴紋針」有兩筆不同廠商報價）
+  // → 全部列出，讓使用者自行比較，而不是只顯示第一筆造成誤導
+  resultsEl.innerHTML = matches.map(renderItemCard).join('');
+  statusEl.textContent = `找到 ${matches.length} 筆符合「${query}」的品項`;
+}
+
+/* ============================================================
+   [6] 事件綁定
+   ============================================================ */
+const searchInput = document.getElementById('searchInput');
+const clearBtn = document.getElementById('clearBtn');
+
+// 即時搜尋：每次打字都立刻重新查詢（品項只有 295 筆，效能上不需要
+// 加防抖 debounce；若未來資料量成長到數萬筆以上，才需要考慮）
+searchInput.addEventListener('input', handleSearch);
+
+clearBtn.addEventListener('click', () => {
+  searchInput.value = '';
+  searchInput.focus();
+  handleSearch();
+});
+
+// 點擊建議標籤 → 自動帶入搜尋框並觸發查詢
+suggestionArea.addEventListener('click', (e) => {
+  const tag = e.target.closest('.tag');
+  if (!tag) return;
+  searchInput.value = tag.dataset.q;
+  handleSearch();
+  searchInput.focus();
+});
+
+// 初始畫面
+renderEmptyState('idle');
+</script>
+</body>
+</html>
